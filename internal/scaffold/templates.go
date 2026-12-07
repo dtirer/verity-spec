@@ -107,12 +107,12 @@ func runFor(p core.Platform) stackRun {
 		r.test = fmt.Sprintf("mkdir -p ../verity-results\ngo test -json ./... > ../verity-results/%s.json || true", n)
 		r.results = fmt.Sprintf("verity-results/%s.json", n)
 	case "node":
-		r.setup = []string{"- uses: actions/setup-node@v4", "  with: { node-version: 22 }"}
+		r.setup = []string{"- uses: actions/setup-node@v7", "  with: { node-version: 22 }"}
 		r.test = fmt.Sprintf("mkdir -p ../verity-results\nif [ -f package-lock.json ]; then npm ci; else npm install; fi\n"+
 			"# package.json's test:ci must write JUnit XML to ../verity-results/%s.xml\nnpm run test:ci || true", n)
 		r.results = fmt.Sprintf("verity-results/%s.xml", n)
 	case "gradle":
-		r.setup = []string{"- uses: actions/setup-java@v4", "  with: { distribution: temurin, java-version: 17 }"}
+		r.setup = []string{"- uses: actions/setup-java@v6", "  with: { distribution: temurin, java-version: 17 }"}
 		r.test = fmt.Sprintf("./gradlew test || true\nmkdir -p ../verity-results/%s\n"+
 			"find . -path '*/build/test-results/*' -name '*.xml' -exec cp {} ../verity-results/%s/ \\;", n, n)
 		r.results = fmt.Sprintf("verity-results/%s", n)
@@ -179,11 +179,11 @@ jobs:
     name: lint spec
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # --against needs the base branch
-      - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
       - name: generated files are current
         run: go tool verity sync --check
       - name: verity check (IDs never deleted or reused vs. base branch)
@@ -202,9 +202,9 @@ jobs:
   %s:
     runs-on: %s
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
 `, p.Name, r.runner)
 		for _, l := range r.setup {
 			b.WriteString("      " + l + "\n")
@@ -215,7 +215,7 @@ jobs:
 %s
       - name: verity check %s
         run: go tool verity check %s --results %s --json verity-results/%s.report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: verity-results-%s, path: verity-results/, if-no-files-found: ignore }
 `, p.Name, indent(r.test, "          "), p.Name, p.Name, r.results, p.Name, p.Name)
@@ -229,10 +229,10 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: { go-version-file: go.mod }
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
+      - uses: actions/download-artifact@v8
         with: { pattern: verity-results-*, path: verity-results, merge-multiple: true }
         continue-on-error: true # no results yet
       - name: parity matrix

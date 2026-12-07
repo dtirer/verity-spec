@@ -184,6 +184,15 @@ func TestWorkflow(t *testing.T) {
 	if strings.Contains(w, "\t") {
 		t.Error("tabs in YAML")
 	}
+	// Actions on the deprecated Node.js 20 runtime, and setup-go's cache (verity has no go.sum).
+	for _, stale := range []string{"actions/checkout@v4", "actions/setup-go@v5", "actions/setup-node@v4", "actions/upload-artifact@v4", "actions/download-artifact@v4"} {
+		if strings.Contains(w, stale) {
+			t.Errorf("workflow still uses %s", stale)
+		}
+	}
+	if strings.Count(w, "cache: false") != 1+len(cfg.Platforms)+1 {
+		t.Error("every setup-go step should turn its cache off")
+	}
 	if empty := Workflow(core.Config{}); !strings.Contains(empty, "needs: [lint]") {
 		t.Error("no platforms: parity should need only lint")
 	}
