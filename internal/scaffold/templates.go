@@ -91,6 +91,24 @@ const platformClaudeTail = `
 Hand-written. ` + "`verity sync`" + ` never changes anything outside the generated block above.
 `
 
+// setupGo is a platform job's setup-go step. The Go build cache is keyed by what a job compiles:
+// jobs that only build verity share the key from go.mod alone, so each restores a complete cache.
+// A Go platform also compiles its own code, so it adds a file of its own to get its own key.
+// setup-go's key is a hash of cache-dependency-path, and every path must exist: init-platform
+// doesn't create a go.mod in the folder, but it always creates CLAUDE.md.
+func setupGo(p core.Platform) string {
+	if p.Stack != "go" {
+		return "      - uses: actions/setup-go@v7\n        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache\n"
+	}
+	return fmt.Sprintf(`      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: | # verity plus %s's code: a cache of its own
+            go.mod
+            %s/CLAUDE.md
+`, p.Name, p.Name)
+}
+
 // stackRun is how CI runs one platform's tests.
 type stackRun struct {
 	runner  string
@@ -183,7 +201,7 @@ jobs:
         with:
           fetch-depth: 0 # --against needs the base branch
       - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # builds verity only; shared with the parity job
+        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache
       - name: generated files are current
         run: go tool verity sync --check
       - name: verity check (IDs never deleted or reused vs. base branch)
@@ -203,15 +221,7 @@ jobs:
     runs-on: %s
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          # The cache key hashes these files. Adding the platform's CLAUDE.md, which every platform
-          # folder has, gives each job its own cache, so each saves its own build.
-          cache-dependency-path: |
-            go.mod
-            %s/CLAUDE.md
-`, p.Name, r.runner, p.Name)
+%s`, p.Name, r.runner, setupGo(p))
 		for _, l := range r.setup {
 			b.WriteString("      " + l + "\n")
 		}
@@ -237,7 +247,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # builds verity only; shared with the parity job
+        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache
       - uses: actions/download-artifact@v8
         with: { pattern: verity-results-*, path: verity-results, merge-multiple: true }
         continue-on-error: true # no results yet

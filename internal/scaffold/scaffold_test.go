@@ -191,14 +191,13 @@ func TestWorkflow(t *testing.T) {
 		}
 	}
 	// The build cache stays on, keyed on go.mod files (there is no go.sum to key it on).
-	// The build cache stays on. Each platform job gets its own key so every job's build is saved.
-	if strings.Count(w, "cache-dependency-path: go.mod ") != 2 || strings.Contains(w, "cache: false") {
-		t.Error("lint and parity should share a cache keyed on go.mod")
+	// The build cache is keyed by what's compiled: one shared verity-only key for lint, parity
+	// and non-Go platforms (web, android, ios, worker), and one more per Go platform (backend).
+	if strings.Count(w, "cache-dependency-path: go.mod }") != 2+4 || strings.Contains(w, "cache: false") {
+		t.Error("lint, parity and non-Go platforms should share the go.mod-only cache")
 	}
-	for _, p := range cfg.Platforms {
-		if !strings.Contains(w, "            go.mod\n            "+p.Name+"/CLAUDE.md\n") {
-			t.Errorf("%s's job lacks its own cache key", p.Name)
-		}
+	if !strings.Contains(w, "            go.mod\n            backend/CLAUDE.md\n") || strings.Count(w, "/CLAUDE.md\n") != 1 {
+		t.Error("only the Go platform should get a cache of its own")
 	}
 	if empty := Workflow(core.Config{}); !strings.Contains(empty, "needs: [lint]") {
 		t.Error("no platforms: parity should need only lint")
