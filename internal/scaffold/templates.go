@@ -91,22 +91,36 @@ const platformClaudeTail = `
 Hand-written. ` + "`verity sync`" + ` never changes anything outside the generated block above.
 `
 
-// setupGo is a platform job's setup-go step. The Go build cache is keyed by what a job compiles:
-// jobs that only build verity share the key from go.mod alone, so each restores a complete cache.
-// A Go platform also compiles its own code, so it adds a file of its own to get its own key.
-// setup-go's key is a hash of cache-dependency-path, and every path must exist: init-platform
-// doesn't create a go.mod in the folder, but it always creates CLAUDE.md.
-func setupGo(p core.Platform) string {
-	if p.Stack != "go" {
-		return "      - uses: actions/setup-go@v7\n        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache\n"
+// goSetup installs Go and restores the Go build and module caches, keyed by what the job
+// compiles. Jobs that only build verity (lint, parity, platforms that aren't Go) share the
+// "verity" key, so each restores a complete cache. A Go platform also compiles its own code, so
+// it gets a key of its own that adds its go.mod and go.sum. hashFiles skips files that don't
+// exist, so the key follows the dependencies whether the platform has its own module or is
+// part of the root one, and adding a go.mod later changes it without regenerating anything.
+// When the key changes, restore-keys starts from the previous entry and the job saves a new one.
+func goSetup(name string, files ...string) string {
+	hashed := []string{"'go.mod'", "'go.sum'"}
+	for _, f := range files {
+		hashed = append(hashed, "'"+f+"'")
 	}
 	return fmt.Sprintf(`      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false } # cached by the next step instead
+      - uses: actions/cache@v6
         with:
-          go-version-file: go.mod
-          cache-dependency-path: | # verity plus %s's code: a cache of its own
-            go.mod
-            %s/CLAUDE.md
-`, p.Name, p.Name)
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-%[1]s-${{ runner.os }}-${{ hashFiles(%[2]s) }}
+          restore-keys: go-%[1]s-${{ runner.os }}-
+`, name, strings.Join(hashed, ", "))
+}
+
+// platformGoSetup is goSetup for a platform job.
+func platformGoSetup(p core.Platform) string {
+	if p.Stack != "go" {
+		return goSetup("verity")
+	}
+	return goSetup(p.Name, p.Name+"/go.mod", p.Name+"/go.sum")
 }
 
 // stackRun is how CI runs one platform's tests.
@@ -200,9 +214,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # --against needs the base branch
-      - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache
-      - name: generated files are current
+` + goSetup("verity") + `      - name: generated files are current
         run: go tool verity sync --check
       - name: verity check (IDs never deleted or reused vs. base branch)
         env:
@@ -221,7 +233,7 @@ jobs:
     runs-on: %s
     steps:
       - uses: actions/checkout@v7
-%s`, p.Name, r.runner, setupGo(p))
+%s`, p.Name, r.runner, platformGoSetup(p))
 		for _, l := range r.setup {
 			b.WriteString("      " + l + "\n")
 		}
@@ -246,15 +258,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # the shared verity-only cache
-      - uses: actions/download-artifact@v8
+%s      - uses: actions/download-artifact@v8
         with: { pattern: verity-results-*, path: verity-results, merge-multiple: true }
         continue-on-error: true # no results yet
       - name: parity matrix
         run: |
           args=()
-`, strings.Join(needs, ", "))
+`, strings.Join(needs, ", "), goSetup("verity"))
 	for _, p := range cfg.Platforms {
 		r := runFor(p)
 		fmt.Fprintf(&b, "          if [ -e %s ]; then args+=(--results %s=%s); fi\n", r.results, p.Name, r.results)

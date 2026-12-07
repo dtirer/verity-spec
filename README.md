@@ -48,6 +48,8 @@ Results: JUnit XML (Vitest, Jest, `node --test --test-reporter=junit`, Gradle, X
 
 `verity sync` writes `.github/workflows/verity.yml` from `verity.json`, and the block between the `verity:generated` markers in the root and platform CLAUDE.md files. Text outside the markers is never touched. Upgrading verity and running `sync` brings existing projects up to date; CI runs `sync --check` so nobody forgets.
 
+The workflow caches Go builds by what each job compiles: jobs that only run verity share one cache keyed on the root `go.mod` and `go.sum`; a Go platform's job has its own, which also hashes that platform's `go.mod` and `go.sum` if they exist. When dependencies change, the key changes, the job starts from the previous cache and saves a new one.
+
 ## Develop
 
 ```bash

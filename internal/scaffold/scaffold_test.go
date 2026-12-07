@@ -191,13 +191,19 @@ func TestWorkflow(t *testing.T) {
 		}
 	}
 	// The build cache stays on, keyed on go.mod files (there is no go.sum to key it on).
-	// The build cache is keyed by what's compiled: one shared verity-only key for lint, parity
-	// and non-Go platforms (web, android, ios, worker), and one more per Go platform (backend).
-	if strings.Count(w, "cache-dependency-path: go.mod }") != 2+4 || strings.Contains(w, "cache: false") {
-		t.Error("lint, parity and non-Go platforms should share the go.mod-only cache")
+	// The Go caches are keyed by what's compiled: lint, parity and the non-Go platforms (web,
+	// android, ios, worker) share the verity key; the Go platform (backend) has its own, which
+	// follows its dependency files whether or not they exist yet.
+	verityKey := "key: go-verity-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}"
+	backendKey := "key: go-backend-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'backend/go.mod', 'backend/go.sum') }}"
+	if n := strings.Count(w, verityKey); n != 2+4 {
+		t.Errorf("verity key used %d times, want 6", n)
 	}
-	if !strings.Contains(w, "            go.mod\n            backend/CLAUDE.md\n") || strings.Count(w, "/CLAUDE.md\n") != 1 {
-		t.Error("only the Go platform should get a cache of its own")
+	if strings.Count(w, backendKey) != 1 || strings.Count(w, "key: go-") != 7 {
+		t.Error("only backend should have a key of its own")
+	}
+	if strings.Count(w, "cache: false") != 7 || strings.Count(w, "restore-keys: go-") != 7 || strings.Contains(w, "CLAUDE.md\n") {
+		t.Error("each setup-go should leave caching to actions/cache, with restore-keys, never keyed on CLAUDE.md")
 	}
 	if empty := Workflow(core.Config{}); !strings.Contains(empty, "needs: [lint]") {
 		t.Error("no platforms: parity should need only lint")
