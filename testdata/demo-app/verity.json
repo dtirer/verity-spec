@@ -1,0 +1,15 @@
+{
+  "platforms": [
+    {
+      "name": "backend",
+      "stack": "go"
+    },
+    {
+      "name": "web",
+      "stack": "node",
+      "groups": [
+        "clients"
+      ]
+    }
+  ]
+}

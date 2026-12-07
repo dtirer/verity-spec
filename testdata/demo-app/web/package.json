@@ -1,0 +1,9 @@
+{
+  "name": "demo-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:ci": "node --test --test-reporter=junit --test-reporter-destination=../verity-results/web.xml \"test/**/*.test.ts\""
+  }
+}

@@ -55,14 +55,19 @@ func TestInitCreatesSkeleton(t *testing.T) {
 	}
 }
 
-func TestInitWithVersionPinsNothingYet(t *testing.T) {
+func TestInitWithVersionPinsIt(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "shop")
 	if _, err := Init(dir, InitOptions{Version: "v0.3.0"}); err != nil {
 		t.Fatal(err)
 	}
-	// `go get -tool ...@v0.3.0` writes the tool line, require and go.sum.
-	if gomod := readFile(t, dir, "go.mod"); strings.Contains(gomod, "replace") || strings.Contains(gomod, "tool ") {
-		t.Fatalf("go.mod:\n%s", gomod)
+	gomod := readFile(t, dir, "go.mod")
+	for _, want := range []string{"tool github.com/dtirer/verity-spec/cmd/verity\n", "require github.com/dtirer/verity-spec v0.3.0\n"} {
+		if !strings.Contains(gomod, want) {
+			t.Errorf("go.mod lacks %q:\n%s", want, gomod)
+		}
+	}
+	if strings.Contains(gomod, "replace") {
+		t.Errorf("a release needs no replace:\n%s", gomod)
 	}
 }
 

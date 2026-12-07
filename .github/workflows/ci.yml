@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        # 1.26 is on the runner already. go.mod's go 1.22 is the oldest Go verity supports.
+        with: { go-version: '1.26', cache: false } # standard library only; builds in seconds
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "not gofmt'ed:"; echo "$unformatted"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test (includes the fixture folders)
+        run: go test ./...
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: end-to-end proof on testdata/demo-app
+        run: |
+          go build -o bin/verity ./cmd/verity
+          VERITY=$PWD/bin/verity testdata/demo-app/prove.sh

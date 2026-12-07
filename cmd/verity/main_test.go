@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -134,5 +136,50 @@ func TestPendingCommand(t *testing.T) {
 	}
 	if code, _, errOut := call("pending", "add", "BSK-1", "--platforms", "nowhere", "--root", root); code != 2 || !strings.Contains(errOut, "not a platform") {
 		t.Fatalf("bad platform: %d %s", code, errOut)
+	}
+}
+
+func TestModuleVersion(t *testing.T) {
+	mod := "github.com/dtirer/verity-spec"
+	for _, c := range []struct {
+		name string
+		bi   debug.BuildInfo
+		want string
+	}{
+		{"go install @v0.1.0", debug.BuildInfo{Main: debug.Module{Path: mod, Version: "v0.1.0"}}, "v0.1.0"},
+		{"go tool in a project", debug.BuildInfo{Main: debug.Module{Path: "notes-app", Version: "(devel)"},
+			Deps: []*debug.Module{{Path: "golang.org/x/mod", Version: "v0.9.0"}, {Path: mod, Version: "v0.2.1"}}}, "v0.2.1"},
+		{"local replace", debug.BuildInfo{Main: debug.Module{Path: "demo-app"},
+			Deps: []*debug.Module{{Path: mod, Version: "v0.0.0-00010101000000-000000000000", Replace: &debug.Module{Path: "./tools/verity"}}}}, "dev"},
+		{"source checkout", debug.BuildInfo{Main: debug.Module{Path: mod, Version: "(devel)"}}, "dev"},
+		{"untagged commit", debug.BuildInfo{Main: debug.Module{Path: mod, Version: "v0.0.0-20261207120000-abcdef123456"}}, "dev"},
+	} {
+		if got := moduleVersion(&c.bi); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestInitFromARelease(t *testing.T) {
+	oldVersion, oldGet := version, goGetTool
+	t.Cleanup(func() { version, goGetTool = oldVersion, oldGet })
+	version = func() string { return "v0.1.0" }
+	var got []string
+	goGetTool = func(dir, v string) error { got = append(got, v); return nil }
+
+	dir := filepath.Join(t.TempDir(), "notes-app")
+	code, out, errOut := call("init", dir)
+	gomod, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+	if code != 0 || !strings.Contains(string(gomod), "require github.com/dtirer/verity-spec v0.1.0") ||
+		len(got) != 1 || got[0] != "v0.1.0" || !strings.Contains(out, "pinned verity v0.1.0") || strings.Contains(out, "go get -tool") {
+		t.Fatalf("%d\n%s%s\ngo.mod:\n%s\ngo get: %v", code, out, errOut, gomod, got)
+	}
+
+	// Offline: the project is still created, and init says what to run.
+	goGetTool = func(dir, v string) error { return errors.New("no network") }
+	dir = filepath.Join(t.TempDir(), "offline")
+	code, out, errOut = call("init", dir)
+	if code != 0 || !strings.Contains(errOut, "no network") || !strings.Contains(out, "go get -tool github.com/dtirer/verity-spec/cmd/verity@v0.1.0") {
+		t.Fatalf("offline: %d\n%s%s", code, out, errOut)
 	}
 }

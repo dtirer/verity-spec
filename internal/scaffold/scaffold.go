@@ -28,7 +28,7 @@ const (
 // InitOptions configure `verity init`.
 type InitOptions struct {
 	Module    string // Go module name for the project's root go.mod (default: folder name)
-	LocalTool string // path to verity's source inside the project, e.g. ./tools/verity
+	LocalTool string // path from the project to a verity-spec checkout, e.g. ../verity-spec
 	Version   string // verity's version when installed from a tag ("" if unknown)
 }
 
@@ -74,7 +74,9 @@ func goMod(opt InitOptions) string {
 		fmt.Fprintf(&b, "\ntool %s/cmd/verity\n\nrequire %s v0.0.0-00010101000000-000000000000\n\nreplace %s => %s\n",
 			ToolModule, ToolModule, ToolModule, opt.LocalTool)
 	case opt.Version != "":
-		// The go.sum entries come from `go get -tool`, which Init tells the user to run.
+		// The version that ran `verity init` is the one the project pins. go.sum comes from
+		// `go get -tool`, which the init command runs next.
+		fmt.Fprintf(&b, "\ntool %s/cmd/verity\n\nrequire %s %s\n", ToolModule, ToolModule, opt.Version)
 	}
 	return b.String()
 }

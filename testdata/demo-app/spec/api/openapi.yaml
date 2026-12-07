@@ -1,0 +1,67 @@
+openapi: 3.1.0
+info:
+  title: Product API
+  version: "1"
+paths:
+  /cart:
+    get:
+      operationId: getCart
+      summary: The current cart (API-CART-1)
+      responses:
+        "200":
+          description: The cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+  /cart/items:
+    post:
+      operationId: addCartItem
+      summary: Add a product, or increase its quantity if already in the cart (CART-2, API-CART-2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddItem"
+      responses:
+        "200":
+          description: The updated cart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+        "409":
+          description: Requested quantity exceeds stock
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverStock"
+components:
+  schemas:
+    Cart:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartLine"
+    CartLine:
+      type: object
+      required: [product_id, quantity, max_quantity]
+      properties:
+        product_id: { type: string }
+        quantity: { type: integer, minimum: 0 }
+        max_quantity: { type: integer, minimum: 0 }
+    AddItem:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: { type: string }
+        quantity: { type: integer, minimum: 1 }
+    OverStock:
+      type: object
+      required: [available]
+      properties:
+        available: { type: integer, minimum: 0 }

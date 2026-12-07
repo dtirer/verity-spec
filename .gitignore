@@ -1,2 +1,5 @@
 /verity
 *.test
+/bin
+testdata/demo-app/verity-results/
+testdata/demo-app/web/node_modules/

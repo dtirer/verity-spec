@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -96,11 +97,43 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-func version() string {
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		return bi.Main.Version
+// version is verity's module version, or "dev" for a source build. Installed with
+// `go install ...@v0.1.0`, verity is the main module. Run as `go tool verity` in a project,
+// the project is the main module and verity is one of its dependencies.
+var version = func() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
 	}
-	return "dev"
+	return moduleVersion(bi)
+}
+
+func moduleVersion(bi *debug.BuildInfo) string {
+	m := &bi.Main
+	if m.Path != scaffold.ToolModule {
+		m = nil
+		for _, d := range bi.Deps {
+			if d.Path == scaffold.ToolModule {
+				m = d
+			}
+		}
+	}
+	// A replace (a local checkout) or a pseudo-version for an untagged build has no release to pin.
+	if m == nil || m.Replace != nil || m.Version == "" || m.Version == "(devel)" || strings.HasPrefix(m.Version, "v0.0.0-") {
+		return "dev"
+	}
+	return m.Version
+}
+
+// goGetTool pins verity in a new project: it writes go.sum, so `go tool verity` works at once.
+// A variable so tests don't need the network.
+var goGetTool = func(dir, version string) error {
+	cmd := exec.Command("go", "get", "-tool", scaffold.ToolModule+"/cmd/verity@"+version)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 func loadSpec(root string, iss *core.Issues) (*core.Spec, error) {
@@ -350,7 +383,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("verity init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	module := fs.String("module", "", "Go module name for the root go.mod (default: the folder name)")
-	local := fs.String("local-tool", "", "path, relative to the project, where verity's source lives (e.g. ./tools/verity); pins the tool with a replace")
+	local := fs.String("local-tool", "", "path, relative to the project, to a verity-spec checkout (e.g. ../verity-spec); pins the tool with a replace, for working on verity")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: verity init <dir> [flags]\n\nFlags:")
 		fs.PrintDefaults()
@@ -368,8 +401,8 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 		v = ""
 	}
 	if *local == "" && v == "" {
-		fmt.Fprintln(stderr, "verity init: this build of verity has no version to pin. Pass --local-tool ./tools/verity "+
-			"(and put verity's source there), or install a tagged release.")
+		fmt.Fprintln(stderr, "verity init: this is a source build of verity, with no version to pin. Install a release "+
+			"(go install "+scaffold.ToolModule+"/cmd/verity@latest), or pass --local-tool <path to a verity-spec checkout>.")
 		return 2
 	}
 	created, err := scaffold.Init(pos[0], scaffold.InitOptions{Module: *module, LocalTool: *local, Version: v})
@@ -380,11 +413,21 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "verity init: %v\n", err)
 		return 1
 	}
+	pinned := false
+	if *local == "" {
+		if err := goGetTool(pos[0], v); err != nil {
+			fmt.Fprintf(stderr, "verity init: couldn't download verity %s to fill in go.sum: %v\n", v, err)
+		} else {
+			pinned = true
+			fmt.Fprintf(stdout, "pinned verity %s in %s\n", v, filepath.Join(pos[0], "go.mod"))
+		}
+	}
 	fmt.Fprintln(stdout, "\nNext:")
 	fmt.Fprintf(stdout, "  cd %s\n", pos[0])
-	if *local != "" {
+	switch {
+	case *local != "":
 		fmt.Fprintf(stdout, "  copy verity's source into %s\n", *local)
-	} else {
+	case !pinned:
 		fmt.Fprintf(stdout, "  go get -tool %s/cmd/verity@%s\n", scaffold.ToolModule, v)
 	}
 	fmt.Fprintln(stdout, "  go tool verity init-platform backend   (and web, android, ios...)")
