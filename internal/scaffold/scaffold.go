@@ -66,7 +66,8 @@ func Init(dir string, opt InitOptions) ([]string, error) {
 
 func goMod(opt InitOptions) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "module %s\n\ngo 1.24\n", opt.Module)
+	// 1.26 is the default Go on GitHub's ubuntu runners, so CI's setup-go uses it without downloading.
+	fmt.Fprintf(&b, "module %s\n\ngo 1.26\n", opt.Module)
 	switch {
 	case opt.LocalTool != "":
 		// The tool's source lives in the project while it changes often. Same command as later: go tool verity.

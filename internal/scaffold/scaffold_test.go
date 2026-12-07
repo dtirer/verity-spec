@@ -41,7 +41,7 @@ func TestInitCreatesSkeleton(t *testing.T) {
 		t.Fatalf("config %+v, %v: want no platforms", cfg, err)
 	}
 	gomod := readFile(t, dir, "go.mod")
-	for _, want := range []string{"module shop\n", "tool github.com/dtirer/verity-spec/cmd/verity",
+	for _, want := range []string{"module shop\n", "\ngo 1.26\n", "tool github.com/dtirer/verity-spec/cmd/verity",
 		"replace github.com/dtirer/verity-spec => ./tools/verity"} {
 		if !strings.Contains(gomod, want) {
 			t.Errorf("go.mod lacks %q:\n%s", want, gomod)
@@ -190,7 +190,6 @@ func TestWorkflow(t *testing.T) {
 			t.Errorf("workflow still uses %s", stale)
 		}
 	}
-	// The build cache stays on, keyed on go.mod files (there is no go.sum to key it on).
 	// The Go caches are keyed by what's compiled: lint, parity and the non-Go platforms (web,
 	// android, ios, worker) share the verity key; the Go platform (backend) has its own, which
 	// follows its dependency files whether or not they exist yet.
