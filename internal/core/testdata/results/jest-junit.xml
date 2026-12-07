@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- jest-junit with default templates: classname and name are "{describe blocks} {test title}". -->
+<testsuites name="jest tests" tests="4" failures="0" errors="0" time="0.512">
+  <testsuite name="Picker" errors="0" failures="0" skipped="0" timestamp="2026-12-07T10:00:00" time="0.301" tests="2">
+    <testcase classname="Picker PK-1: value never below min" name="Picker PK-1: value never below min" time="0.002">
+    </testcase>
+    <testcase classname="Picker bounds PK-2: value never above max" name="Picker bounds PK-2: value never above max" time="0.001">
+    </testcase>
+  </testsuite>
+  <testsuite name="Basket" errors="0" failures="0" skipped="0" timestamp="2026-12-07T10:00:00" time="0.211" tests="2">
+    <testcase classname="Basket HTTP2 client BSK-1: uses picker" name="Basket HTTP2 client BSK-1: uses picker" time="0.004">
+    </testcase>
+    <testcase classname="Basket renders empty state" name="Basket renders empty state" time="0.003">
+    </testcase>
+  </testsuite>
+</testsuites>

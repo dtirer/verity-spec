@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Converted from an .xcresult bundle (xcresultparser -o junit): method names keep their "()". -->
+<testsuites name="App.xcresult" tests="3" failures="0">
+  <testsuite name="AppTests.PickerTests" tests="2" failures="0">
+    <testcase classname="PickerTests" name="test_PK1_min()" time="0.001"/>
+    <testcase classname="PickerTests" name="testPK2Max()" time="0.001"/>
+  </testsuite>
+  <testsuite name="AppTests.BasketTests" tests="1" failures="0">
+    <testcase classname="BasketTests" name="test_BSK1_usesPicker()" time="0.002"/>
+  </testsuite>
+</testsuites>
