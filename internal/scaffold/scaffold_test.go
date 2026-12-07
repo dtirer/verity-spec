@@ -184,14 +184,21 @@ func TestWorkflow(t *testing.T) {
 	if strings.Contains(w, "\t") {
 		t.Error("tabs in YAML")
 	}
-	// Actions on the deprecated Node.js 20 runtime, and setup-go's cache (verity has no go.sum).
+	// No actions on the deprecated Node.js 20 runtime.
 	for _, stale := range []string{"actions/checkout@v4", "actions/setup-go@v5", "actions/setup-node@v4", "actions/upload-artifact@v4", "actions/download-artifact@v4"} {
 		if strings.Contains(w, stale) {
 			t.Errorf("workflow still uses %s", stale)
 		}
 	}
-	if strings.Count(w, "cache: false") != 1+len(cfg.Platforms)+1 {
-		t.Error("every setup-go step should turn its cache off")
+	// The build cache stays on, keyed on go.mod files (there is no go.sum to key it on).
+	// The build cache stays on. Each platform job gets its own key so every job's build is saved.
+	if strings.Count(w, "cache-dependency-path: go.mod ") != 2 || strings.Contains(w, "cache: false") {
+		t.Error("lint and parity should share a cache keyed on go.mod")
+	}
+	for _, p := range cfg.Platforms {
+		if !strings.Contains(w, "            go.mod\n            "+p.Name+"/CLAUDE.md\n") {
+			t.Errorf("%s's job lacks its own cache key", p.Name)
+		}
 	}
 	if empty := Workflow(core.Config{}); !strings.Contains(empty, "needs: [lint]") {
 		t.Error("no platforms: parity should need only lint")

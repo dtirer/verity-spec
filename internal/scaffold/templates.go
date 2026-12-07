@@ -183,7 +183,7 @@ jobs:
         with:
           fetch-depth: 0 # --against needs the base branch
       - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
+        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # builds verity only; shared with the parity job
       - name: generated files are current
         run: go tool verity sync --check
       - name: verity check (IDs never deleted or reused vs. base branch)
@@ -204,8 +204,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
-`, p.Name, r.runner)
+        with:
+          go-version-file: go.mod
+          # The cache key hashes these files. Adding the platform's CLAUDE.md, which every platform
+          # folder has, gives each job its own cache, so each saves its own build.
+          cache-dependency-path: |
+            go.mod
+            %s/CLAUDE.md
+`, p.Name, r.runner, p.Name)
 		for _, l := range r.setup {
 			b.WriteString("      " + l + "\n")
 		}
@@ -231,7 +237,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod, cache: false } # verity has no go.sum to key a cache on
+        with: { go-version-file: go.mod, cache-dependency-path: go.mod } # builds verity only; shared with the parity job
       - uses: actions/download-artifact@v8
         with: { pattern: verity-results-*, path: verity-results, merge-multiple: true }
         continue-on-error: true # no results yet
